@@ -1,4 +1,3 @@
-
 import React, { useState, useMemo } from 'react';
 import type { VaccinationRecord, Citizen, Vaccine } from '../types';
 import { PlusIcon, SearchIcon } from './IconComponents';
@@ -7,21 +6,21 @@ interface VaccinationRecordsProps {
   records: VaccinationRecord[];
   citizens: Citizen[];
   vaccines: Vaccine[];
-  addRecord: (record: Omit<VaccinationRecord, 'id'>) => boolean;
+  addRecord: (record: Omit<VaccinationRecord, 'id'>) => Promise<boolean>;
   citizenMap: Map<string, string>;
   vaccineMap: Map<string, string>;
 }
 
-const VaccinationForm: React.FC<{ citizens: Citizen[], vaccines: Vaccine[], addRecord: (record: Omit<VaccinationRecord, 'id'>) => boolean }> = ({ citizens, vaccines, addRecord }) => {
+const VaccinationForm: React.FC<{ citizens: Citizen[], vaccines: Vaccine[], addRecord: (record: Omit<VaccinationRecord, 'id'>) => Promise<boolean> }> = ({ citizens, vaccines, addRecord }) => {
   const [citizenId, setCitizenId] = useState('');
   const [vaccineId, setVaccineId] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [doseNumber, setDoseNumber] = useState<VaccinationRecord['doseNumber']>(1);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (citizenId && vaccineId && date) {
-      const success = addRecord({ citizenId, vaccineId, date, doseNumber });
+      const success = await addRecord({ citizenId, vaccineId, date, doseNumber });
       if (success) {
         setCitizenId('');
         setVaccineId('');

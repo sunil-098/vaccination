@@ -1,42 +1,82 @@
-
-import React, { useState, useMemo } from 'react';
-import { useLocalStorage } from './hooks/useLocalStorage';
+import React, { useState, useMemo, useEffect } from 'react';
+import { db } from './firebase';
+import { collection, onSnapshot, addDoc, doc, runTransaction } from 'firebase/firestore';
 import type { Citizen, Vaccine, VaccinationRecord } from './types';
 import Header from './components/Header';
 import Dashboard from './components/Dashboard';
 import CitizenManagement from './components/CitizenManagement';
 import VaccineManagement from './components/VaccineManagement';
 import VaccinationRecords from './components/VaccinationRecords';
-import { PlusIcon } from './components/IconComponents';
 
 type View = 'dashboard' | 'citizens' | 'vaccines' | 'records';
 
 const App: React.FC = () => {
   const [activeView, setActiveView] = useState<View>('dashboard');
   
-  const [citizens, setCitizens] = useLocalStorage<Citizen[]>('citizens', []);
-  const [vaccines, setVaccines] = useLocalStorage<Vaccine[]>('vaccines', []);
-  const [records, setRecords] = useLocalStorage<VaccinationRecord[]>('records', []);
+  const [citizens, setCitizens] = useState<Citizen[]>([]);
+  const [vaccines, setVaccines] = useState<Vaccine[]>([]);
+  const [records, setRecords] = useState<VaccinationRecord[]>([]);
 
-  const addCitizen = (citizen: Omit<Citizen, 'id'>) => {
-    setCitizens(prev => [...prev, { ...citizen, id: `CZN-${Date.now()}` }]);
-  };
+  useEffect(() => {
+    const unsubscribeCitizens = onSnapshot(collection(db, 'citizens'), (snapshot) => {
+      const citizensData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Citizen));
+      setCitizens(citizensData);
+    });
+    const unsubscribeVaccines = onSnapshot(collection(db, 'vaccines'), (snapshot) => {
+      const vaccinesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Vaccine));
+      setVaccines(vaccinesData);
+    });
+    const unsubscribeRecords = onSnapshot(collection(db, 'records'), (snapshot) => {
+      const recordsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as VaccinationRecord));
+      setRecords(recordsData);
+    });
 
-  const addVaccine = (vaccine: Omit<Vaccine, 'id'>) => {
-    setVaccines(prev => [...prev, { ...vaccine, id: `VAC-${Date.now()}` }]);
-  };
+    return () => {
+      unsubscribeCitizens();
+      unsubscribeVaccines();
+      unsubscribeRecords();
+    };
+  }, []);
 
-  const addRecord = (record: Omit<VaccinationRecord, 'id'>) => {
-    const vaccineToUpdate = vaccines.find(v => v.id === record.vaccineId);
-    if (vaccineToUpdate && vaccineToUpdate.quantity > 0) {
-      setRecords(prev => [...prev, { ...record, id: `REC-${Date.now()}` }]);
-      setVaccines(prev => prev.map(v => 
-        v.id === record.vaccineId ? { ...v, quantity: v.quantity - 1 } : v
-      ));
-      return true;
+  const addCitizen = async (citizen: Omit<Citizen, 'id'>) => {
+    try {
+      await addDoc(collection(db, "citizens"), citizen);
+    } catch (e) {
+      console.error("Error adding citizen: ", e);
+      alert('Failed to add citizen.');
     }
-    alert('Vaccine out of stock or not found!');
-    return false;
+  };
+
+  const addVaccine = async (vaccine: Omit<Vaccine, 'id'>) => {
+    try {
+        await addDoc(collection(db, "vaccines"), vaccine);
+    } catch (e) {
+        console.error("Error adding vaccine: ", e);
+        alert('Failed to add vaccine.');
+    }
+  };
+
+  const addRecord = async (record: Omit<VaccinationRecord, 'id'>): Promise<boolean> => {
+    const vaccineRef = doc(db, "vaccines", record.vaccineId);
+    try {
+        await runTransaction(db, async (transaction) => {
+            const vaccineDoc = await transaction.get(vaccineRef);
+            if (!vaccineDoc.exists()) {
+                throw new Error("Vaccine not found!");
+            }
+            const newQuantity = vaccineDoc.data().quantity - 1;
+            if (newQuantity < 0) {
+                throw new Error("Vaccine out of stock!");
+            }
+            transaction.update(vaccineRef, { quantity: newQuantity });
+            transaction.set(doc(collection(db, "records")), record);
+        });
+        return true;
+    } catch (error) {
+        console.error("Error adding record: ", error);
+        alert(`Failed to add record: ${error instanceof Error ? error.message : String(error)}`);
+        return false;
+    }
   };
   
   const citizenMap = useMemo(() => 
