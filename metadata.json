@@ -1,0 +1,5 @@
+{
+  "name": "Vaccination Management System",
+  "description": "A web-based application to manage citizen vaccination records. Add citizens, manage vaccine inventory, record vaccinations, and search through records.",
+  "requestFramePermissions": []
+}
